@@ -141,6 +141,73 @@ class TerminalPromptInserterTest {
     }
 
     @Test
+    fun `selectNewestClaudeTerminalTarget prefers the selected terminal in the project`() {
+        assertEquals(
+            "selected",
+            TerminalPromptInserter.selectNewestClaudeTerminalTarget(
+                projectBasePath = "/repo",
+                candidates = listOf(
+                    TerminalPromptInserter.ClaudeTerminalCandidate(
+                        target = "selected",
+                        currentDirectory = "/repo",
+                        shellProcessId = null,
+                        isSelected = true,
+                        canWrite = true,
+                    ),
+                    TerminalPromptInserter.ClaudeTerminalCandidate(
+                        target = "background",
+                        currentDirectory = "/repo",
+                        shellProcessId = 200L,
+                    ),
+                ),
+                processes = listOf(
+                    process(pid = 200L, parentPid = null, command = "zsh"),
+                    process(
+                        pid = 201L,
+                        parentPid = 200L,
+                        command = "/opt/homebrew/bin/claude",
+                        commandLine = "/opt/homebrew/bin/claude",
+                        startInstant = Instant.parse("2026-06-15T10:00:00Z"),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `selectNewestClaudeTerminalTarget does not fall through to a background terminal when selected target is unresolved`() {
+        assertNull(
+            TerminalPromptInserter.selectNewestClaudeTerminalTarget(
+                projectBasePath = "/repo",
+                candidates = listOf(
+                    TerminalPromptInserter.ClaudeTerminalCandidate(
+                        target = "selected",
+                        currentDirectory = "/repo",
+                        shellProcessId = null,
+                        isSelected = true,
+                        canWrite = false,
+                    ),
+                    TerminalPromptInserter.ClaudeTerminalCandidate(
+                        target = "background",
+                        currentDirectory = "/repo",
+                        shellProcessId = 200L,
+                    ),
+                ),
+                processes = listOf(
+                    process(pid = 200L, parentPid = null, command = "zsh"),
+                    process(
+                        pid = 201L,
+                        parentPid = 200L,
+                        command = "/opt/homebrew/bin/claude",
+                        commandLine = "/opt/homebrew/bin/claude",
+                        startInstant = Instant.parse("2026-06-15T10:00:00Z"),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun `selectNewestClaudeTerminalTarget ignores non claude agent processes`() {
         assertNull(
             TerminalPromptInserter.selectNewestClaudeTerminalTarget(

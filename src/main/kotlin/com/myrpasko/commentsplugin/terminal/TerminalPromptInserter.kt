@@ -27,7 +27,7 @@ object TerminalPromptInserter {
                 TerminalInsertionResult.Inserted
             } else {
                 copyToClipboard(
-                    "No Claude Code terminal session was found for this project. Prompt copied to clipboard.",
+                    "No compatible selected terminal session was found for this project. Prompt copied to clipboard.",
                     prompt,
                 )
             }
@@ -50,6 +50,7 @@ object TerminalPromptInserter {
     private fun findNewestClaudeTerminalTarget(project: Project): ClaudeTerminalTarget? {
         val projectBasePath = project.basePath ?: return null
         val manager = TerminalToolWindowManager.getInstance(project)
+        val selectedContent = manager.toolWindow?.contentManager?.selectedContent
         val tabsByContent = runCatching {
             TerminalToolWindowTabsManager.getInstance(project)
                 .tabs
@@ -59,7 +60,11 @@ object TerminalPromptInserter {
             ?.contentManager
             ?.contents
             ?.mapNotNull { content ->
-                createClaudeTerminalTarget(content, tabsByContent)
+                createClaudeTerminalTarget(
+                    content = content,
+                    tabsByContent = tabsByContent,
+                    isSelected = content == selectedContent,
+                )
             }
             .orEmpty()
 
@@ -70,6 +75,8 @@ object TerminalPromptInserter {
                     target = candidate,
                     currentDirectory = candidate.currentDirectory,
                     shellProcessId = candidate.shellProcessId,
+                    isSelected = candidate.isSelected,
+                    canWrite = candidate.terminalView != null || candidate.ttyConnectorAccessor != null,
                 )
             },
             processes = snapshotProcesses(),
@@ -128,17 +135,26 @@ object TerminalPromptInserter {
     private fun createClaudeTerminalTarget(
         content: Content,
         tabsByContent: Map<Content, TerminalView>,
+        isSelected: Boolean,
     ): ClaudeTerminalTarget? {
-        val widget = resolveTerminalWidget(content) ?: return null
+        val terminalView = tabsByContent[content]
+        val widget = resolveTerminalWidget(content)
+        if (terminalView == null && widget == null) {
+            return null
+        }
         val shellWidget = runCatching {
-            ShellTerminalWidget.asShellJediTermWidget(widget)
+            widget?.let(ShellTerminalWidget::asShellJediTermWidget)
         }.getOrNull()
 
         return ClaudeTerminalTarget(
-            terminalView = tabsByContent[content],
-            ttyConnectorAccessor = widget.ttyConnectorAccessor,
-            currentDirectory = shellWidget?.currentDirectory?.takeUnless { it.isBlank() },
+            terminalView = terminalView,
+            ttyConnectorAccessor = widget?.ttyConnectorAccessor,
+            currentDirectory = runCatching { terminalView?.getCurrentDirectory() }
+                .getOrNull()
+                ?.takeUnless { it.isBlank() }
+                ?: shellWidget?.currentDirectory?.takeUnless { it.isBlank() },
             shellProcessId = shellWidget?.processTtyConnector?.process?.pid(),
+            isSelected = isSelected,
         )
     }
 
@@ -169,15 +185,21 @@ object TerminalPromptInserter {
     ): T? {
         val normalizedProjectPath = normalizePath(projectBasePath) ?: return null
         val processesByParent = processes.groupBy { it.parentPid }
+        val projectCandidates = candidates.filter { candidate ->
+            candidate.currentDirectory?.let { isPathInProject(it, normalizedProjectPath) } == true
+        }
+        val selectedCandidates = projectCandidates.filter(ClaudeTerminalCandidate<T>::isSelected)
 
-        return candidates.asSequence()
-            .filter { candidate ->
-                val shellProcessId = candidate.shellProcessId
-                val currentDirectory = candidate.currentDirectory
-                shellProcessId != null &&
-                    currentDirectory != null &&
-                    isPathInProject(currentDirectory, normalizedProjectPath)
-            }
+        val selectedWriteTarget = selectedCandidates.firstOrNull(ClaudeTerminalCandidate<T>::canWrite)
+        if (selectedWriteTarget != null) {
+            return selectedWriteTarget.target
+        }
+        if (selectedCandidates.isNotEmpty()) {
+            return null
+        }
+
+        return projectCandidates.asSequence()
+            .filter { candidate -> candidate.shellProcessId != null }
             .flatMap { candidate ->
                 descendantProcesses(candidate.shellProcessId!!, processesByParent)
                     .filter(::isClaudeProcess)
@@ -252,6 +274,8 @@ object TerminalPromptInserter {
         val target: T,
         val currentDirectory: String?,
         val shellProcessId: Long?,
+        val isSelected: Boolean = false,
+        val canWrite: Boolean = true,
     )
 
     internal data class ProcessSnapshot(
@@ -267,6 +291,7 @@ object TerminalPromptInserter {
         val ttyConnectorAccessor: TtyConnectorAccessor?,
         val currentDirectory: String?,
         val shellProcessId: Long?,
+        val isSelected: Boolean,
     )
 
     private data class ClaudeTerminalMatch<T>(
