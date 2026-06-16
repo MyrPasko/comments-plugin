@@ -145,12 +145,28 @@ class SideBySideDiffReviewController(
             .groupBy(DiffCommentAnchor::editor)
             .mapValues { (_, anchors) -> anchors.associateBy(DiffCommentAnchor::editorLine) }
 
+        reconcileStoredComments(nextAnchors)
         syncEditorListeners()
         refreshCommentIndicators()
 
         if (hoverAnchorId != null && hoverAnchorId !in anchorsById) {
             clearHover()
         }
+    }
+
+    private fun reconcileStoredComments(anchors: Set<DiffCommentAnchor>) {
+        val snapshots = anchors.map { anchor ->
+            DiffCommentAnchorSnapshot(
+                id = anchor.id,
+                filePath = anchor.filePath,
+                lineNumber = anchor.lineNumber,
+                lineLabel = anchor.lineLabel,
+                lineStatus = anchor.lineStatus,
+                side = if (anchor.id.contains(":LEFT:")) DiffEditorSide.LEFT else DiffEditorSide.RIGHT,
+                lineTextPreview = linePreview(anchor),
+            )
+        }
+        store.replaceAll(ReviewCommentAnchorReconciler.reconcile(store.getAll(), snapshots))
     }
 
     private fun syncEditorListeners() {

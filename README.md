@@ -94,7 +94,7 @@ env GRADLE_USER_HOME=.gradle-local \
 The installable artifact is written to:
 
 ```text
-build/distributions/patch-prompt-0.1.8.zip
+build/distributions/patch-prompt-0.1.9.zip
 ```
 
 Install it in your IDE with `Settings/Preferences > Plugins > gear icon > Install Plugin from Disk...`.
