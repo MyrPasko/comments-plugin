@@ -1,6 +1,7 @@
 package com.myrpasko.commentsplugin.diff
 
 import com.intellij.openapi.editor.ex.EditorEx
+import com.myrpasko.commentsplugin.model.ReviewCommentLineStatus
 
 data class DiffCommentAnchor(
     val id: String,
@@ -8,7 +9,8 @@ data class DiffCommentAnchor(
     val editorLine: Int,
     val filePath: String,
     val lineNumber: Int,
-    val lineLabel: String = lineNumber.toString(),
+    val lineStatus: ReviewCommentLineStatus,
+    val lineLabel: String = lineStatus.formatLineLabel(lineNumber),
 )
 
 enum class DiffEditorSide {
@@ -20,34 +22,54 @@ data class DiffCommentAnchorPlan(
     val side: DiffEditorSide,
     val editorLine: Int,
     val lineNumber: Int,
-    val lineLabel: String = lineNumber.toString(),
+    val lineStatus: ReviewCommentLineStatus,
+    val lineLabel: String = lineStatus.formatLineLabel(lineNumber),
 )
 
 object DiffCommentAnchorPlanner {
-    fun planSideBySide(
+    fun planChange(
         oldStart: Int,
         oldEnd: Int,
+        oldEditorStart: Int,
         newStart: Int,
         newEnd: Int,
+        newEditorStart: Int,
     ): List<DiffCommentAnchorPlan> {
         val plans = mutableListOf<DiffCommentAnchorPlan>()
+        val oldLineCount = oldEnd - oldStart
+        val newLineCount = newEnd - newStart
+        val oldStatus = when {
+            oldLineCount == 0 -> null
+            newLineCount == 0 -> ReviewCommentLineStatus.DELETED
+            else -> ReviewCommentLineStatus.CHANGED
+        }
+        val newStatus = when {
+            newLineCount == 0 -> null
+            oldLineCount == 0 -> ReviewCommentLineStatus.ADDED
+            else -> ReviewCommentLineStatus.CHANGED
+        }
 
         for (line in oldStart until oldEnd) {
+            val status = oldStatus ?: continue
+            val lineOffset = line - oldStart
             val lineNumber = line + 1
             plans += DiffCommentAnchorPlan(
                 side = DiffEditorSide.LEFT,
-                editorLine = line,
+                editorLine = oldEditorStart + lineOffset,
                 lineNumber = lineNumber,
-                lineLabel = "$lineNumber deleted",
+                lineStatus = status,
             )
         }
 
         for (line in newStart until newEnd) {
+            val status = newStatus ?: continue
+            val lineOffset = line - newStart
             val lineNumber = line + 1
             plans += DiffCommentAnchorPlan(
                 side = DiffEditorSide.RIGHT,
-                editorLine = line,
+                editorLine = newEditorStart + lineOffset,
                 lineNumber = lineNumber,
+                lineStatus = status,
             )
         }
 

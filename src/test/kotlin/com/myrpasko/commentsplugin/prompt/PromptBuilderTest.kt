@@ -1,6 +1,7 @@
 package com.myrpasko.commentsplugin.prompt
 
 import com.myrpasko.commentsplugin.model.ReviewComment
+import com.myrpasko.commentsplugin.model.ReviewCommentLineStatus
 import com.myrpasko.commentsplugin.settings.PromptSettingsService
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,8 +30,8 @@ class PromptBuilderTest {
             """
             Fix these comments:
 
-            [src/components/Button.tsx:42] - Rename the variable.
-            [src/hooks/useUser.ts:18] - Handle loading state.
+            [src/components/Button.tsx:42 changed] - Rename the variable.
+            [src/hooks/useUser.ts:18 changed] - Handle loading state.
             """.trimIndent(),
             prompt.text,
         )
@@ -48,7 +49,7 @@ class PromptBuilderTest {
             """
             ${PromptSettingsService.DEFAULT_PROMPT_PREFIX}
 
-            [src/App.kt:1] - Use a clearer name.
+            [src/App.kt:1 changed] - Use a clearer name.
             """.trimIndent(),
             prompt.text,
         )
@@ -73,7 +74,7 @@ class PromptBuilderTest {
                     id = "src/App.kt:LEFT:4:3",
                     filePath = "src/App.kt",
                     lineNumber = 4,
-                    lineLabel = "4 deleted",
+                    lineLabel = ReviewCommentLineStatus.DELETED.formatLineLabel(4),
                     commentText = "This removal breaks the retry path.",
                 ),
             ),
@@ -85,6 +86,32 @@ class PromptBuilderTest {
             Fix these comments:
 
             [src/App.kt:4 deleted] - This removal breaks the retry path.
+            """.trimIndent(),
+            prompt.text,
+        )
+    }
+
+    @Test
+    fun `formats added line comments with explicit status`() {
+        val result = PromptBuilder.build(
+            "Fix these comments:",
+            listOf(
+                ReviewComment(
+                    id = "src/App.kt:RIGHT:7:6",
+                    filePath = "src/App.kt",
+                    lineNumber = 7,
+                    lineLabel = ReviewCommentLineStatus.ADDED.formatLineLabel(7),
+                    commentText = "Keep this addition but tighten the guard.",
+                ),
+            ),
+        )
+
+        val prompt = assertIs<PromptBuildResult.Prompt>(result)
+        assertEquals(
+            """
+            Fix these comments:
+
+            [src/App.kt:7 added] - Keep this addition but tighten the guard.
             """.trimIndent(),
             prompt.text,
         )

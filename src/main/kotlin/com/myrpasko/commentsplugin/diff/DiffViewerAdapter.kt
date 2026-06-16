@@ -2,6 +2,8 @@ package com.myrpasko.commentsplugin.diff
 
 import com.intellij.diff.FrameDiffTool
 import com.intellij.diff.fragments.LineFragment
+import com.intellij.diff.tools.fragmented.UnifiedDiffChange
+import com.intellij.diff.tools.fragmented.UnifiedDiffViewer
 import com.intellij.diff.tools.util.base.DiffViewerBase
 import com.intellij.diff.tools.simple.SimpleDiffChange
 import com.intellij.diff.tools.simple.SimpleDiffViewer
@@ -27,6 +29,7 @@ interface DiffViewerAdapter {
 enum class DiffViewerSupportKind {
     SIMPLE,
     REFLECTIVE_TWOSIDE,
+    UNIFIED,
     UNSUPPORTED,
 }
 
@@ -35,10 +38,11 @@ object DiffViewerAdapterClassifier {
         viewerClassName: String,
         isSimpleViewer: Boolean,
         isTwosideTextViewer: Boolean,
+        isUnifiedViewer: Boolean,
         hasDiffChangesAccessor: Boolean,
     ): DiffViewerSupportKind {
-        if (viewerClassName.contains("UnifiedDiffViewer")) {
-            return DiffViewerSupportKind.UNSUPPORTED
+        if (isUnifiedViewer || viewerClassName.contains("UnifiedDiffViewer")) {
+            return DiffViewerSupportKind.UNIFIED
         }
         if (isSimpleViewer) {
             return DiffViewerSupportKind.SIMPLE
@@ -54,26 +58,28 @@ object DiffViewerAdapters {
     private val log = Logger.getInstance(DiffViewerAdapters::class.java)
 
     fun create(project: Project, viewer: FrameDiffTool.DiffViewer): DiffViewerAdapter? {
-        if (viewer !is TwosideTextDiffViewer) {
-            return null
-        }
-
-        val filePath = resolveFilePath(project, viewer) ?: return null
+        val filePath = when (viewer) {
+            is TwosideTextDiffViewer -> resolveFilePath(project, viewer, viewer.getContent(Side.RIGHT))
+            is UnifiedDiffViewer -> resolveFilePath(project, viewer, viewer.getContent(Side.RIGHT))
+            else -> return null
+        } ?: return null
         val hasDiffChangesAccessor = viewer.javaClass.methods.any { method ->
             method.name == "getDiffChanges" && method.parameterCount == 0
         }
         val supportKind = DiffViewerAdapterClassifier.classify(
             viewerClassName = viewer.javaClass.name,
             isSimpleViewer = viewer is SimpleDiffViewer,
-            isTwosideTextViewer = true,
+            isTwosideTextViewer = viewer is TwosideTextDiffViewer,
+            isUnifiedViewer = viewer is UnifiedDiffViewer,
             hasDiffChangesAccessor = hasDiffChangesAccessor,
         )
 
         return when (supportKind) {
             DiffViewerSupportKind.SIMPLE -> createSimpleAdapter(viewer as SimpleDiffViewer, filePath)
-            DiffViewerSupportKind.REFLECTIVE_TWOSIDE -> createReflectiveAdapter(viewer, filePath)
+            DiffViewerSupportKind.REFLECTIVE_TWOSIDE -> createReflectiveAdapter(viewer as TwosideTextDiffViewer, filePath)
+            DiffViewerSupportKind.UNIFIED -> createUnifiedAdapter(viewer as UnifiedDiffViewer, filePath)
             DiffViewerSupportKind.UNSUPPORTED -> {
-                log.warn("Unsupported local side-by-side diff viewer: ${viewer.javaClass.name}")
+                log.warn("Unsupported diff viewer: ${viewer.javaClass.name}")
                 null
             }
         }
@@ -81,9 +87,10 @@ object DiffViewerAdapters {
 
     internal fun resolveFilePath(
         project: Project,
-        viewer: TwosideTextDiffViewer,
+        viewer: FrameDiffTool.DiffViewer,
+        rightContent: com.intellij.diff.contents.DiffContent,
     ): String? {
-        val rightContentPath = ProjectPathResolver.resolveRelativePath(project, viewer.getContent(Side.RIGHT))
+        val rightContentPath = ProjectPathResolver.resolveRelativePath(project, rightContent)
         val diffRequest = (viewer as? DiffViewerBase)?.request as? LocalChangeListDiffRequest
         return selectResolvedFilePath(
             rightContentPath = rightContentPath,
@@ -107,18 +114,18 @@ object DiffViewerAdapters {
             primaryComponent = viewer.component,
             viewerKind = viewer.javaClass.name,
             anchorsProvider = {
-                buildAllRightSideAnchors(filePath, rightEditor) +
-                    viewer.getDiffChanges()
-                        .asSequence()
-                        .filter(SimpleDiffChange::isValid)
-                        .flatMap { change ->
-                            buildDeletedAnchors(
-                                filePath = filePath,
-                                leftEditor = leftEditor,
-                                fragment = change.fragment,
-                            ).asSequence()
-                        }
-                        .toSet()
+                viewer.getDiffChanges()
+                    .asSequence()
+                    .filter(SimpleDiffChange::isValid)
+                    .flatMap { change ->
+                        buildSideBySideAnchors(
+                            filePath = filePath,
+                            leftEditor = leftEditor,
+                            rightEditor = rightEditor,
+                            fragment = change.fragment,
+                        ).asSequence()
+                    }
+                    .toSet()
             },
         )
     }
@@ -137,24 +144,48 @@ object DiffViewerAdapters {
             primaryComponent = viewer.component,
             viewerKind = viewer.javaClass.name,
             anchorsProvider = {
-                buildAllRightSideAnchors(filePath, rightEditor) +
-                    collectReflectiveDeletedAnchors(
-                        viewer = viewer,
-                        diffChangesMethod = diffChangesMethod,
-                        filePath = filePath,
-                        viewerKind = viewer.javaClass.name,
-                        leftEditor = leftEditor,
-                    )
+                collectReflectiveAnchors(
+                    viewer = viewer,
+                    diffChangesMethod = diffChangesMethod,
+                    filePath = filePath,
+                    leftEditor = leftEditor,
+                    rightEditor = rightEditor,
+                )
             },
         )
     }
 
-    private fun collectReflectiveDeletedAnchors(
+    private fun createUnifiedAdapter(
+        viewer: UnifiedDiffViewer,
+        filePath: String,
+    ): DiffViewerAdapter {
+        val editor = viewer.editor
+        return AdapterImpl(
+            viewer = viewer,
+            filePath = filePath,
+            primaryComponent = viewer.component,
+            viewerKind = viewer.javaClass.name,
+            anchorsProvider = {
+                viewer.getDiffChanges().orEmpty()
+                    .asSequence()
+                    .flatMap { change ->
+                        buildUnifiedAnchors(
+                            filePath = filePath,
+                            editor = editor,
+                            change = change,
+                        ).asSequence()
+                    }
+                    .toSet()
+            },
+        )
+    }
+
+    private fun collectReflectiveAnchors(
         viewer: TwosideTextDiffViewer,
         diffChangesMethod: Method,
         filePath: String,
-        viewerKind: String,
         leftEditor: EditorEx,
+        rightEditor: EditorEx,
     ): Set<DiffCommentAnchor> {
         val changeList = diffChangesMethod.invoke(viewer) as? Iterable<*> ?: return emptySet()
         val firstChange = changeList.firstOrNull() ?: return emptySet()
@@ -164,61 +195,71 @@ object DiffViewerAdapters {
             .filterNotNull()
             .filter(accessors::isValid)
             .flatMap { change ->
-                DiffCommentAnchorPlanner.planSideBySide(
+                DiffCommentAnchorPlanner.planChange(
                     oldStart = accessors.getStartLine(change, Side.LEFT),
                     oldEnd = accessors.getEndLine(change, Side.LEFT),
+                    oldEditorStart = accessors.getStartLine(change, Side.LEFT),
                     newStart = accessors.getStartLine(change, Side.RIGHT),
                     newEnd = accessors.getEndLine(change, Side.RIGHT),
+                    newEditorStart = accessors.getStartLine(change, Side.RIGHT),
                 )
                     .asSequence()
-                    .filter { plan -> plan.side == DiffEditorSide.LEFT }
                     .map { plan ->
                         plan.toAnchor(
                             filePath = filePath,
                             leftEditor = leftEditor,
-                            rightEditor = leftEditor,
+                            rightEditor = rightEditor,
                         )
                     }
             }
             .toSet()
     }
 
-    private fun buildAllRightSideAnchors(
+    private fun buildSideBySideAnchors(
         filePath: String,
+        leftEditor: EditorEx,
         rightEditor: EditorEx,
+        fragment: LineFragment,
     ): Set<DiffCommentAnchor> {
-        val lineCount = rightEditor.document.lineCount
-        return (0 until lineCount)
-            .map { line ->
-                DiffCommentAnchor(
-                    id = buildAnchorId(filePath, DiffEditorSide.RIGHT, line + 1, line),
-                    editor = rightEditor,
-                    editorLine = line,
+        return DiffCommentAnchorPlanner.planChange(
+            oldStart = fragment.startLine1,
+            oldEnd = fragment.endLine1,
+            oldEditorStart = fragment.startLine1,
+            newStart = fragment.startLine2,
+            newEnd = fragment.endLine2,
+            newEditorStart = fragment.startLine2,
+        )
+            .asSequence()
+            .map { plan ->
+                plan.toAnchor(
                     filePath = filePath,
-                    lineNumber = line + 1,
+                    leftEditor = leftEditor,
+                    rightEditor = rightEditor,
                 )
             }
             .toSet()
     }
 
-    private fun buildDeletedAnchors(
+    private fun buildUnifiedAnchors(
         filePath: String,
-        leftEditor: EditorEx,
-        fragment: LineFragment,
+        editor: EditorEx,
+        change: UnifiedDiffChange,
     ): Set<DiffCommentAnchor> {
-        return DiffCommentAnchorPlanner.planSideBySide(
+        val fragment = change.lineFragment
+        return DiffCommentAnchorPlanner.planChange(
             oldStart = fragment.startLine1,
             oldEnd = fragment.endLine1,
+            oldEditorStart = change.deletedRange.start,
             newStart = fragment.startLine2,
             newEnd = fragment.endLine2,
+            newEditorStart = change.insertedRange.start,
         )
             .asSequence()
-            .filter { plan -> plan.side == DiffEditorSide.LEFT }
             .map { plan ->
                 plan.toAnchor(
                     filePath = filePath,
-                    leftEditor = leftEditor,
-                    rightEditor = leftEditor,
+                    leftEditor = editor,
+                    rightEditor = editor,
                 )
             }
             .toSet()
@@ -239,6 +280,7 @@ object DiffViewerAdapters {
             editorLine = editorLine,
             filePath = filePath,
             lineNumber = lineNumber,
+            lineStatus = lineStatus,
             lineLabel = lineLabel,
         )
     }

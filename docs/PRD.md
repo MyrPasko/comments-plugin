@@ -50,7 +50,8 @@ Provide an in-IDE pre-commit review workflow for changed lines in diff views:
 ### Diff Commenting
 
 - Only changed lines in supported text diff viewers are commentable.
-- In side-by-side diff viewers, any visible current/right-side line may be commented and deleted lines may be commented from the left side.
+- In side-by-side and unified diff viewers, comment anchors are derived from actual diff changes only.
+- Added lines, changed lines, and deleted lines are all commentable when the viewer exposes the corresponding changed ranges.
 - A plus icon appears on hover over the target line gutter area.
 - Clicking the plus icon opens a small comment input near the selected diff line.
 - The inline input supports keyboard submission with `Cmd+Enter` on macOS and `Ctrl+Enter` on other platforms.
@@ -67,7 +68,8 @@ Each comment must store:
 
 - relative file path,
 - target line number,
-- display label for deleted-line anchors when the rendered prompt needs to distinguish them,
+- line status: `added`, `changed`, or `deleted`,
+- display label that renders the line number together with its status in prompts,
 - comment text,
 - enough diff/editor context to identify where the comment came from,
 - a stable in-memory id for mutation/removal during the active review session.
@@ -85,13 +87,15 @@ Each comment must store:
 - Each comment is rendered as:
 
 ```text
-[relative/path/to/file:line] - comment text
+[relative/path/to/file:line status] - comment text
 ```
 
-- Deleted-line comments may render with an explicit deleted-line label, for example:
+- For example:
 
 ```text
 [relative/path/to/file:27 deleted] - comment text
+[relative/path/to/file:41 added] - comment text
+[relative/path/to/file:18 changed] - comment text
 ```
 
 ### Terminal Insertion
