@@ -21,7 +21,7 @@ class PromptSettingsConfigurable : Configurable {
     override fun getDisplayName(): String = "PatchPrompt"
 
     override fun createComponent(): JComponent {
-        val area = JBTextArea(6, 48)
+        val area = JBTextArea(8, 48)
         area.lineWrap = true
         area.wrapStyleWord = true
         promptArea = area
@@ -31,8 +31,14 @@ class PromptSettingsConfigurable : Configurable {
         return JPanel(BorderLayout()).apply {
             add(
                 JPanel(BorderLayout(0, 8)).apply {
-                    add(JBLabel("Prompt prefix"), BorderLayout.NORTH)
+                    add(JBLabel("Prompt template"), BorderLayout.NORTH)
                     add(JBScrollPane(area), BorderLayout.CENTER)
+                    add(
+                        JBLabel(
+                            "<html>Use <code>${PromptSettingsService.COMMENTS_PLACEHOLDER}</code> where the generated comments should be inserted. Anything before or after it is preserved.</html>",
+                        ),
+                        BorderLayout.SOUTH,
+                    )
                 },
                 BorderLayout.CENTER,
             )
@@ -48,16 +54,16 @@ class PromptSettingsConfigurable : Configurable {
     override fun isModified(): Boolean {
         val current = promptArea?.text ?: return false
         val popupSetting = showSuccessPopupCheckBox?.isSelected ?: service.showSuccessPopup
-        return current != service.promptPrefix || popupSetting != service.showSuccessPopup
+        return current != service.promptTemplate || popupSetting != service.showSuccessPopup
     }
 
     override fun apply() {
-        service.promptPrefix = promptArea?.text ?: PromptSettingsService.DEFAULT_PROMPT_PREFIX
+        service.promptTemplate = promptArea?.text ?: PromptSettingsService.DEFAULT_PROMPT_TEMPLATE
         service.showSuccessPopup = showSuccessPopupCheckBox?.isSelected ?: true
     }
 
     override fun reset() {
-        promptArea?.text = service.promptPrefix
+        promptArea?.text = service.promptTemplate
         showSuccessPopupCheckBox?.isSelected = service.showSuccessPopup
     }
 

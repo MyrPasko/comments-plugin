@@ -27,17 +27,21 @@ Fix these comments:
 - supported diff viewers: `SimpleDiffViewer`, `UnifiedDiffViewer`, and compatible local change-list diff viewers when the IDE exposes changed ranges through the standard text diff APIs
 - commentable lines: lines in actual diff changes only, with `added`, `changed`, and `deleted` status carried into stored comments and prompt output
 - popup submit shortcut: `Cmd+Enter` on macOS, `Ctrl+Enter` elsewhere
-- prompt prefix setting: application-scoped
+- prompt template setting with `{{listOfComments}}`: application-scoped
 - comment persistence: in-memory only for the current IDE session
 
 ## Settings
 
 The plugin adds a settings page under `Tools > PatchPrompt`.
 
-Default prefix:
+Default template:
 
 ```text
 Fix these comments:
+
+{{listOfComments}}
+
+Return with the report when it is done.
 ```
 
 Additional setting:
@@ -94,7 +98,7 @@ env GRADLE_USER_HOME=.gradle-local \
 The installable artifact is written to:
 
 ```text
-build/distributions/patch-prompt-0.1.9.zip
+build/distributions/patch-prompt-0.1.10.zip
 ```
 
 Install it in your IDE with `Settings/Preferences > Plugins > gear icon > Install Plugin from Disk...`.

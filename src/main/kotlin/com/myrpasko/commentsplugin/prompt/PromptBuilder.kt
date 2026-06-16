@@ -9,7 +9,7 @@ sealed interface PromptBuildResult {
 }
 
 object PromptBuilder {
-    fun build(prefix: String, comments: Collection<ReviewComment>): PromptBuildResult {
+    fun build(template: String, comments: Collection<ReviewComment>): PromptBuildResult {
         val normalizedComments = comments
             .mapNotNull { comment ->
                 val trimmed = comment.commentText.trim()
@@ -25,17 +25,13 @@ object PromptBuilder {
             return PromptBuildResult.Empty
         }
 
-        val normalizedPrefix = prefix.trim().ifBlank { PromptSettingsService.DEFAULT_PROMPT_PREFIX }
+        val normalizedTemplate = PromptSettingsService.normalizePromptTemplate(template)
         val body = normalizedComments.joinToString(separator = "\n") { comment ->
             "[${comment.filePath}:${comment.lineLabel}] - ${comment.commentText}"
         }
 
         return PromptBuildResult.Prompt(
-            buildString {
-                append(normalizedPrefix)
-                append("\n\n")
-                append(body)
-            },
+            normalizedTemplate.replace(PromptSettingsService.COMMENTS_PLACEHOLDER, body),
         )
     }
 }

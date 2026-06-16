@@ -8,7 +8,7 @@ class PromptSettingsServiceTest {
     fun `default prefix is set`() {
         val service = PromptSettingsService()
 
-        assertEquals(PromptSettingsService.DEFAULT_PROMPT_PREFIX, service.promptPrefix)
+        assertEquals(PromptSettingsService.DEFAULT_PROMPT_TEMPLATE, service.promptTemplate)
     }
 
     @Test
@@ -19,21 +19,33 @@ class PromptSettingsServiceTest {
     }
 
     @Test
-    fun `custom prefix is stored`() {
+    fun `custom template is stored`() {
         val service = PromptSettingsService()
 
-        service.promptPrefix = "Review these:"
+        service.promptTemplate = "Review these:\n\n{{listOfComments}}\n\nDone."
 
-        assertEquals("Review these:", service.promptPrefix)
+        assertEquals("Review these:\n\n{{listOfComments}}\n\nDone.", service.promptTemplate)
     }
 
     @Test
-    fun `blank prefix resets to default`() {
+    fun `blank template resets to default`() {
         val service = PromptSettingsService()
 
-        service.promptPrefix = "   "
+        service.promptTemplate = "   "
 
-        assertEquals(PromptSettingsService.DEFAULT_PROMPT_PREFIX, service.promptPrefix)
+        assertEquals(PromptSettingsService.DEFAULT_PROMPT_TEMPLATE, service.promptTemplate)
+    }
+
+    @Test
+    fun `template without placeholder appends the placeholder safely`() {
+        val service = PromptSettingsService()
+
+        service.promptTemplate = "Review these comments."
+
+        assertEquals(
+            "Review these comments.\n\n{{listOfComments}}",
+            service.promptTemplate,
+        )
     }
 
     @Test

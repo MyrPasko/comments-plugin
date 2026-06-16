@@ -78,7 +78,7 @@ class DiffActionPanel(
 
     private fun submit(project: Project) {
         val settings = ApplicationManager.getApplication().getService(PromptSettingsService::class.java)
-        val prompt = when (val buildResult = PromptBuilder.build(settings.promptPrefix, store.getAll())) {
+        val prompt = when (val buildResult = PromptBuilder.build(settings.promptTemplate, store.getAll())) {
             PromptBuildResult.Empty -> {
                 Messages.showInfoMessage(project, "There are no comments to submit.", "PatchPrompt")
                 return
