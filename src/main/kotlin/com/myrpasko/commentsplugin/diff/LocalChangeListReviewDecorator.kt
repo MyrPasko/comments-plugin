@@ -23,17 +23,24 @@ class LocalChangeListReviewDecorator : ChangeListDiffViewerDecorator {
         return viewer.javaClass.name == LOCAL_CHANGE_LIST_VIEWER
     }
 
-    override fun initialize(viewer: UnifiedDiffViewer) = Unit
+    override fun initialize(viewer: UnifiedDiffViewer) {
+        val project = viewer.project ?: return
+        SideBySideDiffReviewController.attach(project, viewer)
+    }
 
     override fun decorateFragments(
         changes: List<UnifiedDiffChange>,
         viewer: UnifiedDiffViewer,
     ) = Unit
 
-    override fun isAvailable(viewer: UnifiedDiffViewer): Boolean = false
+    override fun isAvailable(viewer: UnifiedDiffViewer): Boolean {
+        return viewer.javaClass.name == UNIFIED_LOCAL_CHANGE_LIST_VIEWER
+    }
 
     private companion object {
         const val LOCAL_CHANGE_LIST_VIEWER =
             "com.intellij.openapi.vcs.changes.actions.diff.lst.SimpleLocalChangeListDiffViewer"
+        const val UNIFIED_LOCAL_CHANGE_LIST_VIEWER =
+            "com.intellij.openapi.vcs.changes.actions.diff.lst.UnifiedLocalChangeListDiffViewer"
     }
 }

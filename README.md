@@ -4,7 +4,7 @@ JetBrains IDE plugin prototype for pre-commit review comments on local diffs.
 
 ## What It Does
 
-- Adds a hover-triggered plus icon to visible side-by-side diff lines in supported diff views, including deleted lines on the left side.
+- Adds a hover-triggered plus icon to changed lines in supported side-by-side and unified diff views.
 - Opens a small line-anchored comment popup near the selected code change.
 - Lets you submit a comment from the popup with `Cmd+Enter` on macOS or `Ctrl+Enter` on other platforms, with an inline hint below the input.
 - Collects comments across files in a project-scoped in-memory review session.
@@ -13,8 +13,8 @@ JetBrains IDE plugin prototype for pre-commit review comments on local diffs.
 ```text
 Fix these comments:
 
-[src/components/Button.tsx:42] - Rename this variable.
-[src/hooks/useUser.ts:18] - Handle the loading state explicitly.
+[src/components/Button.tsx:42 changed] - Rename this variable.
+[src/hooks/useUser.ts:18 added] - Handle the loading state explicitly.
 [src/api/client.ts:27 deleted] - Keep this branch or replace it with an equivalent guard.
 ```
 
@@ -24,10 +24,8 @@ Fix these comments:
 
 ## Current Scope
 
-MVP support is still intentionally narrow, but local diff integration now covers the main side-by-side text diff entry points used for local Git review:
-
-- supported diff viewers: `SimpleDiffViewer` and compatible local side-by-side change-list diff viewers when the IDE exposes changed ranges through the standard text diff APIs
-- commentable lines: any visible line on the current/right side plus deleted lines on the left side
+- supported diff viewers: `SimpleDiffViewer`, `UnifiedDiffViewer`, and compatible local change-list diff viewers when the IDE exposes changed ranges through the standard text diff APIs
+- commentable lines: lines in actual diff changes only, with `added`, `changed`, and `deleted` status carried into stored comments and prompt output
 - popup submit shortcut: `Cmd+Enter` on macOS, `Ctrl+Enter` elsewhere
 - prompt prefix setting: application-scoped
 - comment persistence: in-memory only for the current IDE session
@@ -117,9 +115,8 @@ Install it in your IDE with `Settings/Preferences > Plugins > gear icon > Instal
 
 ## Known Limitations
 
-- Unified diff view is not implemented yet.
 - Some local side-by-side diff viewers may still be unsupported if the IDE does not expose changed-line ranges through the text diff APIs used by this plugin.
-- Deleted-line comments are represented in prompts with a `deleted` suffix rather than a richer diff identity.
+- Line status in prompts is limited to `added`, `changed`, and `deleted`; the plugin does not persist richer diff identities beyond the current open viewer context.
 - Existing comments now stay reachable through a dedicated gutter message marker on changed lines, but the current packaged `main` build still needs manual re-verification in the IDE.
 - Terminal insertion now tries the selected frontend terminal tab first, retries through the generic `TerminalWidget` TTY-accessor path when the frontend send path is unavailable, and still falls back to clipboard copy when no compatible active session exists. Active current-IDE terminal flows still need manual re-verification after this compatibility hardening.
 - Review comments are not persisted across IDE restarts.
@@ -128,7 +125,6 @@ Install it in your IDE with `Settings/Preferences > Plugins > gear icon > Instal
 ## Future Improvements
 
 - wider local side-by-side diff viewer coverage across the remaining unsupported viewer variants
-- unified diff support
 - stronger persistent comment markers if the current gutter indicator still proves too subtle in real diff views
 - improved terminal session compatibility across current JetBrains terminal implementations
 - richer diff context for renamed/deleted lines

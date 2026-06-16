@@ -12,6 +12,7 @@ class DiffViewerAdapterClassifierTest {
                 viewerClassName = "com.intellij.diff.tools.simple.SimpleDiffViewer",
                 isSimpleViewer = true,
                 isTwosideTextViewer = true,
+                isUnifiedViewer = false,
                 hasDiffChangesAccessor = true,
             ),
         )
@@ -25,19 +26,21 @@ class DiffViewerAdapterClassifierTest {
                 viewerClassName = "com.jetbrains.python.diff.CommitChangesViewer",
                 isSimpleViewer = false,
                 isTwosideTextViewer = true,
+                isUnifiedViewer = false,
                 hasDiffChangesAccessor = true,
             ),
         )
     }
 
     @Test
-    fun `rejects unified diff viewers`() {
+    fun `selects unified adapter for unified diff viewers`() {
         assertEquals(
-            DiffViewerSupportKind.UNSUPPORTED,
+            DiffViewerSupportKind.UNIFIED,
             DiffViewerAdapterClassifier.classify(
                 viewerClassName = "com.intellij.diff.tools.fragmented.UnifiedDiffViewer",
                 isSimpleViewer = false,
                 isTwosideTextViewer = false,
+                isUnifiedViewer = true,
                 hasDiffChangesAccessor = false,
             ),
         )
@@ -51,6 +54,7 @@ class DiffViewerAdapterClassifierTest {
                 viewerClassName = "com.jetbrains.python.diff.SomeUnsupportedViewer",
                 isSimpleViewer = false,
                 isTwosideTextViewer = true,
+                isUnifiedViewer = false,
                 hasDiffChangesAccessor = false,
             ),
         )
