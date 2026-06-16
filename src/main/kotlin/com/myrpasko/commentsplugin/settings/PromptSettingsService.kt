@@ -13,15 +13,15 @@ import com.intellij.openapi.components.Storage
 )
 class PromptSettingsService : SerializablePersistentStateComponent<PromptSettingsService.State>(State()) {
     data class State(
-        @JvmField val promptPrefix: String = DEFAULT_PROMPT_PREFIX,
+        @JvmField val promptTemplate: String = DEFAULT_PROMPT_TEMPLATE,
         @JvmField val showSuccessPopup: Boolean = true,
     )
 
-    var promptPrefix: String
-        get() = state.promptPrefix
+    var promptTemplate: String
+        get() = normalizePromptTemplate(state.promptTemplate)
         set(value) {
             updateState { current ->
-                current.copy(promptPrefix = value.ifBlank { DEFAULT_PROMPT_PREFIX })
+                current.copy(promptTemplate = normalizePromptTemplate(value))
             }
         }
 
@@ -33,7 +33,27 @@ class PromptSettingsService : SerializablePersistentStateComponent<PromptSetting
             }
         }
 
+    @Deprecated("Use promptTemplate instead.")
+    var promptPrefix: String
+        get() = promptTemplate
+        set(value) {
+            promptTemplate = value
+        }
+
     companion object {
-        const val DEFAULT_PROMPT_PREFIX = "Fix these comments:"
+        const val COMMENTS_PLACEHOLDER = "{{listOfComments}}"
+        const val LEGACY_DEFAULT_PROMPT_PREFIX = "Fix these comments:"
+        const val DEFAULT_PROMPT_TEMPLATE = "Fix these comments:\n\n{{listOfComments}}\n\nReturn with the report when it is done."
+
+        fun normalizePromptTemplate(value: String): String {
+            val normalized = value.trim().ifBlank { DEFAULT_PROMPT_TEMPLATE }
+            return if (normalized == LEGACY_DEFAULT_PROMPT_PREFIX) {
+                DEFAULT_PROMPT_TEMPLATE
+            } else if (COMMENTS_PLACEHOLDER in normalized) {
+                normalized
+            } else {
+                "$normalized\n\n$COMMENTS_PLACEHOLDER"
+            }
+        }
     }
 }

@@ -10,7 +10,7 @@ import kotlin.test.assertIs
 class PromptBuilderTest {
     @Test
     fun `returns empty when there are no comments`() {
-        val result = PromptBuilder.build(PromptSettingsService.DEFAULT_PROMPT_PREFIX, emptyList())
+        val result = PromptBuilder.build(PromptSettingsService.DEFAULT_PROMPT_TEMPLATE, emptyList())
 
         assertEquals(PromptBuildResult.Empty, result)
     }
@@ -32,13 +32,15 @@ class PromptBuilderTest {
 
             [src/components/Button.tsx:42 changed] - Rename the variable.
             [src/hooks/useUser.ts:18 changed] - Handle loading state.
+
+            Return with the report when it is done.
             """.trimIndent(),
             prompt.text,
         )
     }
 
     @Test
-    fun `falls back to default prefix when provided prefix is blank`() {
+    fun `falls back to default template when provided template is blank`() {
         val result = PromptBuilder.build(
             "   ",
             listOf(ReviewComment(id = "a:1", filePath = "src/App.kt", lineNumber = 1, commentText = "Use a clearer name.")),
@@ -46,8 +48,25 @@ class PromptBuilderTest {
 
         val prompt = assertIs<PromptBuildResult.Prompt>(result)
         assertEquals(
+            PromptSettingsService.DEFAULT_PROMPT_TEMPLATE.replace(
+                PromptSettingsService.COMMENTS_PLACEHOLDER,
+                "[src/App.kt:1 changed] - Use a clearer name.",
+            ),
+            prompt.text,
+        )
+    }
+
+    @Test
+    fun `appends placeholder when template does not include one`() {
+        val result = PromptBuilder.build(
+            "Review these comments.",
+            listOf(ReviewComment(id = "a:1", filePath = "src/App.kt", lineNumber = 1, commentText = "Use a clearer name.")),
+        )
+
+        val prompt = assertIs<PromptBuildResult.Prompt>(result)
+        assertEquals(
             """
-            ${PromptSettingsService.DEFAULT_PROMPT_PREFIX}
+            Review these comments.
 
             [src/App.kt:1 changed] - Use a clearer name.
             """.trimIndent(),
@@ -86,6 +105,8 @@ class PromptBuilderTest {
             Fix these comments:
 
             [src/App.kt:4 deleted] - This removal breaks the retry path.
+
+            Return with the report when it is done.
             """.trimIndent(),
             prompt.text,
         )
@@ -112,6 +133,8 @@ class PromptBuilderTest {
             Fix these comments:
 
             [src/App.kt:7 added] - Keep this addition but tighten the guard.
+
+            Return with the report when it is done.
             """.trimIndent(),
             prompt.text,
         )
