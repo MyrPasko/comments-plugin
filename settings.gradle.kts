@@ -1,6 +1,6 @@
 import org.jetbrains.intellij.platform.gradle.extensions.intellijPlatform
 
-rootProject.name = "comments-plugin"
+rootProject.name = "patch-prompt"
 
 pluginManagement {
     repositories {

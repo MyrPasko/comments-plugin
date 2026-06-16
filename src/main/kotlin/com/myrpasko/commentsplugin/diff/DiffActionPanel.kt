@@ -80,7 +80,7 @@ class DiffActionPanel(
         val settings = ApplicationManager.getApplication().getService(PromptSettingsService::class.java)
         val prompt = when (val buildResult = PromptBuilder.build(settings.promptPrefix, store.getAll())) {
             PromptBuildResult.Empty -> {
-                Messages.showInfoMessage(project, "There are no comments to submit.", "Comments Plugin")
+                Messages.showInfoMessage(project, "There are no comments to submit.", "PatchPrompt")
                 return
             }
 
@@ -97,7 +97,7 @@ class DiffActionPanel(
                 Messages.showWarningDialog(
                     project,
                     insertionResult.reason,
-                    "Comments Plugin",
+                    "PatchPrompt",
                 )
             }
 
@@ -105,7 +105,7 @@ class DiffActionPanel(
                 Messages.showWarningDialog(
                     project,
                     insertionResult.reason,
-                    "Comments Plugin",
+                    "PatchPrompt",
                 )
             }
         }
@@ -119,7 +119,7 @@ class DiffActionPanel(
         Messages.showDialog(
             project,
             "Prompt inserted into the active terminal session. Review comments were cleared.",
-            "Comments Plugin",
+            "PatchPrompt",
             arrayOf(Messages.getOkButton()),
             0,
             Messages.getInformationIcon(),

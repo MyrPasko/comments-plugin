@@ -12,10 +12,15 @@ object ProjectPathResolver {
             is DocumentContent -> content.highlightFile?.path
             is FileContent -> content.file.path
             else -> null
-        } ?: return null
+        }
 
-        val basePath = project.basePath ?: return path.substringAfterLast('/')
-        return FileUtil.getRelativePath(basePath, path, '/') ?: path.substringAfterLast('/')
+        return resolveRelativePath(project, path)
+    }
+
+    fun resolveRelativePath(project: Project, path: String?): String? {
+        val resolvedPath = path ?: return null
+
+        val basePath = project.basePath ?: return resolvedPath.substringAfterLast('/')
+        return FileUtil.getRelativePath(basePath, resolvedPath, '/') ?: resolvedPath.substringAfterLast('/')
     }
 }
-

@@ -2,7 +2,7 @@
 
 ## Product
 
-Comments Plugin
+PatchPrompt
 
 ## Problem
 

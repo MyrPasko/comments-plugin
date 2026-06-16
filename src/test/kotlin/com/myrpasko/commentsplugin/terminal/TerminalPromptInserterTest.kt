@@ -6,9 +6,11 @@ import com.intellij.terminal.ui.TtyConnectorAccessor
 import com.jediterm.terminal.Questioner
 import com.jediterm.terminal.TtyConnector
 import org.jetbrains.plugins.terminal.view.TerminalSendTextBuilder
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TerminalPromptInserterTest {
@@ -86,23 +88,130 @@ class TerminalPromptInserterTest {
     }
 
     @Test
-    fun `pickPreferred returns selected value first`() {
+    fun `selectNewestClaudeTerminalTarget prefers the newest claude process in the project`() {
         assertEquals(
-            "selected",
-            TerminalPromptInserter.pickPreferred(
-                selectedValue = "selected",
-                fallbackValues = listOf("fallback"),
+            "newest",
+            TerminalPromptInserter.selectNewestClaudeTerminalTarget(
+                projectBasePath = "/repo",
+                candidates = listOf(
+                    TerminalPromptInserter.ClaudeTerminalCandidate(
+                        target = "old",
+                        currentDirectory = "/repo",
+                        shellProcessId = 100L,
+                    ),
+                    TerminalPromptInserter.ClaudeTerminalCandidate(
+                        target = "newest",
+                        currentDirectory = "/repo/packages/app",
+                        shellProcessId = 200L,
+                    ),
+                    TerminalPromptInserter.ClaudeTerminalCandidate(
+                        target = "other-project",
+                        currentDirectory = "/other",
+                        shellProcessId = 300L,
+                    ),
+                ),
+                processes = listOf(
+                    process(pid = 100L, parentPid = null, command = "zsh"),
+                    process(
+                        pid = 101L,
+                        parentPid = 100L,
+                        command = "/opt/homebrew/bin/claude",
+                        commandLine = "/opt/homebrew/bin/claude",
+                        startInstant = Instant.parse("2026-06-15T09:00:00Z"),
+                    ),
+                    process(pid = 200L, parentPid = null, command = "zsh"),
+                    process(
+                        pid = 201L,
+                        parentPid = 200L,
+                        command = "/opt/homebrew/bin/claude",
+                        commandLine = "/opt/homebrew/bin/claude --dangerously-skip-permissions",
+                        startInstant = Instant.parse("2026-06-15T10:00:00Z"),
+                    ),
+                    process(pid = 300L, parentPid = null, command = "zsh"),
+                    process(
+                        pid = 301L,
+                        parentPid = 300L,
+                        command = "/opt/homebrew/bin/claude",
+                        commandLine = "/opt/homebrew/bin/claude",
+                        startInstant = Instant.parse("2026-06-15T11:00:00Z"),
+                    ),
+                ),
             ),
         )
     }
 
     @Test
-    fun `pickPreferred falls back to first available value`() {
-        assertEquals(
-            "fallback",
-            TerminalPromptInserter.pickPreferred(
-                selectedValue = null,
-                fallbackValues = listOf("fallback", "other"),
+    fun `selectNewestClaudeTerminalTarget ignores non claude agent processes`() {
+        assertNull(
+            TerminalPromptInserter.selectNewestClaudeTerminalTarget(
+                projectBasePath = "/repo",
+                candidates = listOf(
+                    TerminalPromptInserter.ClaudeTerminalCandidate(
+                        target = "current-project",
+                        currentDirectory = "/repo",
+                        shellProcessId = 100L,
+                    ),
+                ),
+                processes = listOf(
+                    process(pid = 100L, parentPid = null, command = "zsh"),
+                    process(
+                        pid = 101L,
+                        parentPid = 100L,
+                        command = "npm",
+                        commandLine = "npm exec @zed-industries/claude-agent-acp@0.22.2",
+                        startInstant = Instant.parse("2026-06-15T10:00:00Z"),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `selectNewestClaudeTerminalTarget ignores terminals outside the project`() {
+        assertNull(
+            TerminalPromptInserter.selectNewestClaudeTerminalTarget(
+                projectBasePath = "/repo",
+                candidates = listOf(
+                    TerminalPromptInserter.ClaudeTerminalCandidate(
+                        target = "outside-project",
+                        currentDirectory = "/other",
+                        shellProcessId = 100L,
+                    ),
+                ),
+                processes = listOf(
+                    process(pid = 100L, parentPid = null, command = "zsh"),
+                    process(
+                        pid = 101L,
+                        parentPid = 100L,
+                        command = "/opt/homebrew/bin/claude",
+                        commandLine = "/opt/homebrew/bin/claude",
+                        startInstant = Instant.parse("2026-06-15T10:00:00Z"),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `isClaudeProcess matches claude executable names only`() {
+        assertTrue(
+            TerminalPromptInserter.isClaudeProcess(
+                process(
+                    pid = 1L,
+                    parentPid = null,
+                    command = "/opt/homebrew/bin/claude",
+                    commandLine = "/opt/homebrew/bin/claude --print",
+                ),
+            ),
+        )
+        assertFalse(
+            TerminalPromptInserter.isClaudeProcess(
+                process(
+                    pid = 2L,
+                    parentPid = null,
+                    command = "npm",
+                    commandLine = "npm exec @zed-industries/claude-agent-acp@0.22.2",
+                ),
             ),
         )
     }
@@ -180,5 +289,21 @@ class TerminalPromptInserterTest {
         override fun send(text: String) {
             sentText = text
         }
+    }
+
+    private fun process(
+        pid: Long,
+        parentPid: Long?,
+        command: String,
+        commandLine: String = command,
+        startInstant: Instant? = null,
+    ): TerminalPromptInserter.ProcessSnapshot {
+        return TerminalPromptInserter.ProcessSnapshot(
+            pid = pid,
+            parentPid = parentPid,
+            startInstant = startInstant,
+            command = command,
+            commandLine = commandLine,
+        )
     }
 }

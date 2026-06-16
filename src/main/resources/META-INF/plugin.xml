@@ -1,6 +1,6 @@
 <idea-plugin>
     <id>com.myrpasko.commentsplugin</id>
-    <name>Comments Plugin</name>
+    <name>PatchPrompt</name>
     <vendor email="myrpasko@example.com">MyrPasko</vendor>
 
     <description><![CDATA[
@@ -18,7 +18,7 @@
                 parentId="tools"
                 instance="com.myrpasko.commentsplugin.settings.PromptSettingsConfigurable"
                 id="com.myrpasko.commentsplugin.settings"
-                displayName="Comments Plugin"/>
+                displayName="PatchPrompt"/>
         <diff.DiffExtension implementation="com.myrpasko.commentsplugin.diff.ReviewDiffExtension"/>
         <com.intellij.vcs.impl.changeListDiffViewerDecorator
                 implementation="com.myrpasko.commentsplugin.diff.LocalChangeListReviewDecorator"/>
