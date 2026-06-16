@@ -27,6 +27,48 @@ data class DiffCommentAnchorPlan(
 )
 
 object DiffCommentAnchorPlanner {
+    fun planCurrentRightSide(
+        documentLineCount: Int,
+        addedLineRanges: List<IntRange>,
+    ): List<DiffCommentAnchorPlan> {
+        return (0 until documentLineCount).map { line ->
+            val status = if (addedLineRanges.any { line in it }) {
+                ReviewCommentLineStatus.ADDED
+            } else {
+                ReviewCommentLineStatus.CHANGED
+            }
+            DiffCommentAnchorPlan(
+                side = DiffEditorSide.RIGHT,
+                editorLine = line,
+                lineNumber = line + 1,
+                lineStatus = status,
+            )
+        }
+    }
+
+    fun planDeletedLeftSide(
+        oldStart: Int,
+        oldEnd: Int,
+        oldEditorStart: Int,
+        newStart: Int,
+        newEnd: Int,
+    ): List<DiffCommentAnchorPlan> {
+        if (newStart != newEnd) {
+            return emptyList()
+        }
+
+        return (oldStart until oldEnd).map { line ->
+            val lineOffset = line - oldStart
+            val lineNumber = line + 1
+            DiffCommentAnchorPlan(
+                side = DiffEditorSide.LEFT,
+                editorLine = oldEditorStart + lineOffset,
+                lineNumber = lineNumber,
+                lineStatus = ReviewCommentLineStatus.DELETED,
+            )
+        }
+    }
+
     fun planChange(
         oldStart: Int,
         oldEnd: Int,

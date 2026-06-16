@@ -6,6 +6,83 @@ import kotlin.test.assertEquals
 
 class DiffCommentAnchorPlannerTest {
     @Test
+    fun `plans every visible right-side line and marks added ranges explicitly`() {
+        assertEquals(
+            listOf(
+                DiffCommentAnchorPlan(
+                    side = DiffEditorSide.RIGHT,
+                    editorLine = 0,
+                    lineNumber = 1,
+                    lineStatus = ReviewCommentLineStatus.CHANGED,
+                ),
+                DiffCommentAnchorPlan(
+                    side = DiffEditorSide.RIGHT,
+                    editorLine = 1,
+                    lineNumber = 2,
+                    lineStatus = ReviewCommentLineStatus.ADDED,
+                ),
+                DiffCommentAnchorPlan(
+                    side = DiffEditorSide.RIGHT,
+                    editorLine = 2,
+                    lineNumber = 3,
+                    lineStatus = ReviewCommentLineStatus.ADDED,
+                ),
+                DiffCommentAnchorPlan(
+                    side = DiffEditorSide.RIGHT,
+                    editorLine = 3,
+                    lineNumber = 4,
+                    lineStatus = ReviewCommentLineStatus.CHANGED,
+                ),
+            ),
+            DiffCommentAnchorPlanner.planCurrentRightSide(
+                documentLineCount = 4,
+                addedLineRanges = listOf(1 until 3),
+            ),
+        )
+    }
+
+    @Test
+    fun `plans deleted anchors only for left-side deleted ranges`() {
+        assertEquals(
+            listOf(
+                DiffCommentAnchorPlan(
+                    side = DiffEditorSide.LEFT,
+                    editorLine = 2,
+                    lineNumber = 3,
+                    lineStatus = ReviewCommentLineStatus.DELETED,
+                ),
+                DiffCommentAnchorPlan(
+                    side = DiffEditorSide.LEFT,
+                    editorLine = 3,
+                    lineNumber = 4,
+                    lineStatus = ReviewCommentLineStatus.DELETED,
+                ),
+            ),
+            DiffCommentAnchorPlanner.planDeletedLeftSide(
+                oldStart = 2,
+                oldEnd = 4,
+                oldEditorStart = 2,
+                newStart = 2,
+                newEnd = 2,
+            ),
+        )
+    }
+
+    @Test
+    fun `does not create deleted anchors for non deleted ranges`() {
+        assertEquals(
+            emptyList(),
+            DiffCommentAnchorPlanner.planDeletedLeftSide(
+                oldStart = 2,
+                oldEnd = 4,
+                oldEditorStart = 2,
+                newStart = 2,
+                newEnd = 3,
+            ),
+        )
+    }
+
+    @Test
     fun `plans added line anchors on the right side`() {
         assertEquals(
             listOf(
