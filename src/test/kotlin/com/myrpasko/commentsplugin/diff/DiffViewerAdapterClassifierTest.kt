@@ -66,18 +66,56 @@ class DiffViewerAdapterClassifierTest {
             "src/new-file.kt",
             DiffViewerAdapters.selectResolvedFilePath(
                 rightContentPath = "src/new-file.kt",
+                leftContentPath = "src/old-file.kt",
                 requestVirtualFilePath = "fallback/new-file.kt",
             ),
         )
     }
 
     @Test
-    fun `selectResolvedFilePath falls back to request virtual file path for added files`() {
+    fun `selectResolvedFilePath falls back to left content path for deleted files`() {
+        assertEquals(
+            "src/deleted-file.kt",
+            DiffViewerAdapters.selectResolvedFilePath(
+                rightContentPath = null,
+                leftContentPath = "src/deleted-file.kt",
+                requestVirtualFilePath = "fallback/deleted-file.kt",
+            ),
+        )
+    }
+
+    @Test
+    fun `selectResolvedFilePath falls back to request virtual file path when content paths are missing`() {
         assertEquals(
             "src/new-file.kt",
             DiffViewerAdapters.selectResolvedFilePath(
                 rightContentPath = null,
+                leftContentPath = null,
                 requestVirtualFilePath = "src/new-file.kt",
+            ),
+        )
+    }
+
+    @Test
+    fun `selectOnesideStatus marks visible right content with empty left side as added`() {
+        assertEquals(
+            com.myrpasko.commentsplugin.model.ReviewCommentLineStatus.ADDED,
+            DiffViewerAdapters.selectOnesideStatus(
+                shownContentIndex = 1,
+                leftIsEmpty = true,
+                rightIsEmpty = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `selectOnesideStatus marks visible left content with empty right side as deleted`() {
+        assertEquals(
+            com.myrpasko.commentsplugin.model.ReviewCommentLineStatus.DELETED,
+            DiffViewerAdapters.selectOnesideStatus(
+                shownContentIndex = 0,
+                leftIsEmpty = false,
+                rightIsEmpty = true,
             ),
         )
     }

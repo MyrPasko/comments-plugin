@@ -1,10 +1,12 @@
 package com.myrpasko.commentsplugin.diff
 
 import com.intellij.diff.FrameDiffTool
+import com.intellij.diff.contents.EmptyContent
 import com.intellij.diff.fragments.LineFragment
 import com.intellij.diff.tools.fragmented.UnifiedDiffChange
 import com.intellij.diff.tools.fragmented.UnifiedDiffViewer
 import com.intellij.diff.tools.util.base.DiffViewerBase
+import com.intellij.diff.tools.util.side.OnesideTextDiffViewer
 import com.intellij.diff.tools.simple.SimpleDiffChange
 import com.intellij.diff.tools.simple.SimpleDiffViewer
 import com.intellij.diff.tools.util.side.TwosideTextDiffViewer
@@ -29,6 +31,7 @@ interface DiffViewerAdapter {
 enum class DiffViewerSupportKind {
     SIMPLE,
     REFLECTIVE_TWOSIDE,
+    ONESIDE,
     UNIFIED,
     UNSUPPORTED,
 }
@@ -59,10 +62,14 @@ object DiffViewerAdapters {
 
     fun create(project: Project, viewer: FrameDiffTool.DiffViewer): DiffViewerAdapter? {
         val filePath = when (viewer) {
+            is OnesideTextDiffViewer -> resolveOnesideFilePath(project, viewer)
             is TwosideTextDiffViewer -> resolveFilePath(project, viewer, viewer.getContent(Side.RIGHT))
             is UnifiedDiffViewer -> resolveFilePath(project, viewer, viewer.getContent(Side.RIGHT))
             else -> return null
         } ?: return null
+        if (viewer is OnesideTextDiffViewer) {
+            return createOnesideAdapter(viewer, filePath)
+        }
         val hasDiffChangesAccessor = viewer.javaClass.methods.any { method ->
             method.name == "getDiffChanges" && method.parameterCount == 0
         }
@@ -77,6 +84,7 @@ object DiffViewerAdapters {
         return when (supportKind) {
             DiffViewerSupportKind.SIMPLE -> createSimpleAdapter(viewer as SimpleDiffViewer, filePath)
             DiffViewerSupportKind.REFLECTIVE_TWOSIDE -> createReflectiveAdapter(viewer as TwosideTextDiffViewer, filePath)
+            DiffViewerSupportKind.ONESIDE -> error("Oneside adapters are created before classification")
             DiffViewerSupportKind.UNIFIED -> createUnifiedAdapter(viewer as UnifiedDiffViewer, filePath)
             DiffViewerSupportKind.UNSUPPORTED -> {
                 log.warn("Unsupported diff viewer: ${viewer.javaClass.name}")
@@ -90,19 +98,51 @@ object DiffViewerAdapters {
         viewer: FrameDiffTool.DiffViewer,
         rightContent: com.intellij.diff.contents.DiffContent,
     ): String? {
+        val leftContentPath = if (viewer is TwosideTextDiffViewer) {
+            ProjectPathResolver.resolveRelativePath(project, viewer.getContent(Side.LEFT))
+        } else {
+            null
+        }
         val rightContentPath = ProjectPathResolver.resolveRelativePath(project, rightContent)
         val diffRequest = (viewer as? DiffViewerBase)?.request as? LocalChangeListDiffRequest
         return selectResolvedFilePath(
             rightContentPath = rightContentPath,
+            leftContentPath = leftContentPath,
+            requestVirtualFilePath = ProjectPathResolver.resolveRelativePath(project, diffRequest?.virtualFile?.path),
+        )
+    }
+
+    internal fun resolveOnesideFilePath(
+        project: Project,
+        viewer: OnesideTextDiffViewer,
+    ): String? {
+        val contentPath = ProjectPathResolver.resolveRelativePath(project, viewer.content)
+        val diffRequest = (viewer as? DiffViewerBase)?.request as? LocalChangeListDiffRequest
+        return selectResolvedFilePath(
+            rightContentPath = contentPath,
+            leftContentPath = null,
             requestVirtualFilePath = ProjectPathResolver.resolveRelativePath(project, diffRequest?.virtualFile?.path),
         )
     }
 
     internal fun selectResolvedFilePath(
         rightContentPath: String?,
+        leftContentPath: String?,
         requestVirtualFilePath: String?,
     ): String? {
-        return rightContentPath ?: requestVirtualFilePath
+        return rightContentPath ?: leftContentPath ?: requestVirtualFilePath
+    }
+
+    internal fun selectOnesideStatus(
+        shownContentIndex: Int?,
+        leftIsEmpty: Boolean,
+        rightIsEmpty: Boolean,
+    ): com.myrpasko.commentsplugin.model.ReviewCommentLineStatus? {
+        return when {
+            shownContentIndex == 0 && rightIsEmpty -> com.myrpasko.commentsplugin.model.ReviewCommentLineStatus.DELETED
+            shownContentIndex == 1 && leftIsEmpty -> com.myrpasko.commentsplugin.model.ReviewCommentLineStatus.ADDED
+            else -> null
+        }
     }
 
     private fun createSimpleAdapter(viewer: SimpleDiffViewer, filePath: String): DiffViewerAdapter {
@@ -124,6 +164,48 @@ object DiffViewerAdapters {
                             rightEditor = rightEditor,
                             fragment = change.fragment,
                         ).asSequence()
+                    }
+                    .toSet()
+            },
+        )
+    }
+
+    private fun createOnesideAdapter(
+        viewer: OnesideTextDiffViewer,
+        filePath: String,
+    ): DiffViewerAdapter? {
+        val diffRequest = (viewer as? DiffViewerBase)?.request as? LocalChangeListDiffRequest ?: return null
+        val contents = diffRequest.contents
+        val shownContentIndex = contents.indexOfFirst { it === viewer.content }.takeIf { it >= 0 }
+        val lineStatus = selectOnesideStatus(
+            shownContentIndex = shownContentIndex,
+            leftIsEmpty = contents.getOrNull(0) is EmptyContent,
+            rightIsEmpty = contents.getOrNull(1) is EmptyContent,
+        ) ?: return null
+        val side = when (lineStatus) {
+            com.myrpasko.commentsplugin.model.ReviewCommentLineStatus.DELETED -> DiffEditorSide.LEFT
+            com.myrpasko.commentsplugin.model.ReviewCommentLineStatus.ADDED -> DiffEditorSide.RIGHT
+            com.myrpasko.commentsplugin.model.ReviewCommentLineStatus.CHANGED -> DiffEditorSide.RIGHT
+        }
+
+        return AdapterImpl(
+            viewer = viewer,
+            filePath = filePath,
+            primaryComponent = viewer.component,
+            viewerKind = viewer.javaClass.name,
+            anchorsProvider = {
+                val editor = viewer.editor
+                (0 until editor.document.lineCount)
+                    .asSequence()
+                    .map { line ->
+                        DiffCommentAnchor(
+                            id = buildAnchorId(filePath, side, line + 1, line),
+                            editor = editor,
+                            editorLine = line,
+                            filePath = filePath,
+                            lineNumber = line + 1,
+                            lineStatus = lineStatus,
+                        )
                     }
                     .toSet()
             },
