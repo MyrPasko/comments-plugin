@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.myrpasko"
-version = "0.1.8"
+version = "0.1.9"
 
 val localIdePath = providers.gradleProperty("localIdePath")
     .orElse(providers.environmentVariable("LOCAL_IDE_PATH"))

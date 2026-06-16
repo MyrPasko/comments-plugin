@@ -39,4 +39,19 @@ class ReviewCommentStoreTest {
 
         assertNull(store.find(commentId))
     }
+
+    @Test
+    fun `replaceAll swaps the active comment map`() {
+        val store = ReviewCommentStore()
+        store.upsert(ReviewComment(id = "old", filePath = "src/A.kt", lineNumber = 1, commentText = "Old"))
+
+        store.replaceAll(
+            listOf(
+                ReviewComment(id = "new", filePath = "src/A.kt", lineNumber = 2, commentText = "New"),
+            ),
+        )
+
+        assertNull(store.find("old"))
+        assertEquals("New", store.find("new")?.commentText)
+    }
 }

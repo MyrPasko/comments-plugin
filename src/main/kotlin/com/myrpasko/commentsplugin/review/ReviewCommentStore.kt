@@ -41,6 +41,19 @@ class ReviewCommentStore {
         dispatcher.multicaster.commentsChanged()
     }
 
+    fun replaceAll(comments: List<ReviewComment>) {
+        val nextById = linkedMapOf<String, ReviewComment>()
+        comments.forEach { comment ->
+            nextById[comment.id] = comment
+        }
+        if (commentsById == nextById) {
+            return
+        }
+        commentsById.clear()
+        commentsById.putAll(nextById)
+        dispatcher.multicaster.commentsChanged()
+    }
+
     fun find(commentId: String): ReviewComment? = commentsById[commentId]
 
     fun getAll(): List<ReviewComment> = commentsById.values.toList()
