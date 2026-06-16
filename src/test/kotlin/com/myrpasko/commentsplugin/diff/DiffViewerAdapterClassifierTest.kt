@@ -55,4 +55,26 @@ class DiffViewerAdapterClassifierTest {
             ),
         )
     }
+
+    @Test
+    fun `selectResolvedFilePath prefers right content path when available`() {
+        assertEquals(
+            "src/new-file.kt",
+            DiffViewerAdapters.selectResolvedFilePath(
+                rightContentPath = "src/new-file.kt",
+                requestVirtualFilePath = "fallback/new-file.kt",
+            ),
+        )
+    }
+
+    @Test
+    fun `selectResolvedFilePath falls back to request virtual file path for added files`() {
+        assertEquals(
+            "src/new-file.kt",
+            DiffViewerAdapters.selectResolvedFilePath(
+                rightContentPath = null,
+                requestVirtualFilePath = "src/new-file.kt",
+            ),
+        )
+    }
 }

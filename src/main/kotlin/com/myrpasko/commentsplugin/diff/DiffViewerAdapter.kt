@@ -2,6 +2,7 @@ package com.myrpasko.commentsplugin.diff
 
 import com.intellij.diff.FrameDiffTool
 import com.intellij.diff.fragments.LineFragment
+import com.intellij.diff.tools.util.base.DiffViewerBase
 import com.intellij.diff.tools.simple.SimpleDiffChange
 import com.intellij.diff.tools.simple.SimpleDiffViewer
 import com.intellij.diff.tools.util.side.TwosideTextDiffViewer
@@ -9,6 +10,7 @@ import com.intellij.diff.util.Side
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.editor.ex.EditorEx
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vcs.changes.actions.diff.lst.LocalChangeListDiffRequest
 import com.myrpasko.commentsplugin.util.ProjectPathResolver
 import java.lang.reflect.Method
 import javax.swing.JComponent
@@ -56,7 +58,7 @@ object DiffViewerAdapters {
             return null
         }
 
-        val filePath = ProjectPathResolver.resolveRelativePath(project, viewer.getContent(Side.RIGHT)) ?: return null
+        val filePath = resolveFilePath(project, viewer) ?: return null
         val hasDiffChangesAccessor = viewer.javaClass.methods.any { method ->
             method.name == "getDiffChanges" && method.parameterCount == 0
         }
@@ -75,6 +77,25 @@ object DiffViewerAdapters {
                 null
             }
         }
+    }
+
+    internal fun resolveFilePath(
+        project: Project,
+        viewer: TwosideTextDiffViewer,
+    ): String? {
+        val rightContentPath = ProjectPathResolver.resolveRelativePath(project, viewer.getContent(Side.RIGHT))
+        val diffRequest = (viewer as? DiffViewerBase)?.request as? LocalChangeListDiffRequest
+        return selectResolvedFilePath(
+            rightContentPath = rightContentPath,
+            requestVirtualFilePath = ProjectPathResolver.resolveRelativePath(project, diffRequest?.virtualFile?.path),
+        )
+    }
+
+    internal fun selectResolvedFilePath(
+        rightContentPath: String?,
+        requestVirtualFilePath: String?,
+    ): String? {
+        return rightContentPath ?: requestVirtualFilePath
     }
 
     private fun createSimpleAdapter(viewer: SimpleDiffViewer, filePath: String): DiffViewerAdapter {

@@ -1,4 +1,4 @@
-# Comments Plugin
+# PatchPrompt
 
 JetBrains IDE plugin prototype for pre-commit review comments on local diffs.
 
@@ -34,7 +34,7 @@ MVP support is still intentionally narrow, but local diff integration now covers
 
 ## Settings
 
-The plugin adds a settings page under `Tools > Comments Plugin`.
+The plugin adds a settings page under `Tools > PatchPrompt`.
 
 Default prefix:
 
@@ -96,7 +96,7 @@ env GRADLE_USER_HOME=.gradle-local \
 The installable artifact is written to:
 
 ```text
-build/distributions/comments-plugin-0.1.0.zip
+build/distributions/patch-prompt-0.1.5.zip
 ```
 
 Install it in your IDE with `Settings/Preferences > Plugins > gear icon > Install Plugin from Disk...`.

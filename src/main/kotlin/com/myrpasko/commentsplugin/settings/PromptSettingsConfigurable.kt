@@ -18,7 +18,7 @@ class PromptSettingsConfigurable : Configurable {
     private var promptArea: JBTextArea? = null
     private var showSuccessPopupCheckBox: JBCheckBox? = null
 
-    override fun getDisplayName(): String = "Comments Plugin"
+    override fun getDisplayName(): String = "PatchPrompt"
 
     override fun createComponent(): JComponent {
         val area = JBTextArea(6, 48)
