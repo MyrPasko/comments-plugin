@@ -154,18 +154,32 @@ object DiffViewerAdapters {
             primaryComponent = viewer.component,
             viewerKind = viewer.javaClass.name,
             anchorsProvider = {
-                viewer.getDiffChanges()
+                val changes = viewer.getDiffChanges()
                     .asSequence()
                     .filter(SimpleDiffChange::isValid)
+                    .toList()
+
+                val rightAnchors = buildCurrentRightAnchors(
+                    filePath = filePath,
+                    rightEditor = rightEditor,
+                    addedLineRanges = changes.mapNotNull { change ->
+                        addedLineRange(
+                            oldStart = change.fragment.startLine1,
+                            oldEnd = change.fragment.endLine1,
+                            newStart = change.fragment.startLine2,
+                            newEnd = change.fragment.endLine2,
+                        )
+                    },
+                )
+                val deletedAnchors = changes.asSequence()
                     .flatMap { change ->
-                        buildSideBySideAnchors(
+                        buildDeletedLeftAnchors(
                             filePath = filePath,
                             leftEditor = leftEditor,
-                            rightEditor = rightEditor,
                             fragment = change.fragment,
                         ).asSequence()
                     }
-                    .toSet()
+                (rightAnchors.asSequence() + deletedAnchors).toSet()
             },
         )
     }
@@ -272,18 +286,34 @@ object DiffViewerAdapters {
         val changeList = diffChangesMethod.invoke(viewer) as? Iterable<*> ?: return emptySet()
         val firstChange = changeList.firstOrNull() ?: return emptySet()
         val accessors = ReflectiveChangeAccessors.from(firstChange) ?: return emptySet()
-        return changeList
+        val changes = changeList
             .asSequence()
             .filterNotNull()
             .filter(accessors::isValid)
+            .toList()
+
+        val rightAnchors = buildCurrentRightAnchors(
+            filePath = filePath,
+            rightEditor = rightEditor,
+            addedLineRanges = changes.mapNotNull { change ->
+                addedLineRange(
+                    oldStart = accessors.getStartLine(change, Side.LEFT),
+                    oldEnd = accessors.getEndLine(change, Side.LEFT),
+                    newStart = accessors.getStartLine(change, Side.RIGHT),
+                    newEnd = accessors.getEndLine(change, Side.RIGHT),
+                )
+            },
+        )
+
+        val deletedAnchors = changes
+            .asSequence()
             .flatMap { change ->
-                DiffCommentAnchorPlanner.planChange(
+                DiffCommentAnchorPlanner.planDeletedLeftSide(
                     oldStart = accessors.getStartLine(change, Side.LEFT),
                     oldEnd = accessors.getEndLine(change, Side.LEFT),
                     oldEditorStart = accessors.getStartLine(change, Side.LEFT),
                     newStart = accessors.getStartLine(change, Side.RIGHT),
                     newEnd = accessors.getEndLine(change, Side.RIGHT),
-                    newEditorStart = accessors.getStartLine(change, Side.RIGHT),
                 )
                     .asSequence()
                     .map { plan ->
@@ -294,32 +324,60 @@ object DiffViewerAdapters {
                         )
                     }
             }
-            .toSet()
+        return (rightAnchors.asSequence() + deletedAnchors).toSet()
     }
 
-    private fun buildSideBySideAnchors(
+    private fun buildCurrentRightAnchors(
+        filePath: String,
+        rightEditor: EditorEx,
+        addedLineRanges: List<IntRange>,
+    ): List<DiffCommentAnchor> {
+        return DiffCommentAnchorPlanner.planCurrentRightSide(
+            documentLineCount = rightEditor.document.lineCount,
+            addedLineRanges = addedLineRanges,
+        ).map { plan ->
+            plan.toAnchor(
+                filePath = filePath,
+                leftEditor = rightEditor,
+                rightEditor = rightEditor,
+            )
+        }
+    }
+
+    private fun buildDeletedLeftAnchors(
         filePath: String,
         leftEditor: EditorEx,
-        rightEditor: EditorEx,
         fragment: LineFragment,
     ): Set<DiffCommentAnchor> {
-        return DiffCommentAnchorPlanner.planChange(
+        return DiffCommentAnchorPlanner.planDeletedLeftSide(
             oldStart = fragment.startLine1,
             oldEnd = fragment.endLine1,
             oldEditorStart = fragment.startLine1,
             newStart = fragment.startLine2,
             newEnd = fragment.endLine2,
-            newEditorStart = fragment.startLine2,
         )
             .asSequence()
             .map { plan ->
                 plan.toAnchor(
                     filePath = filePath,
                     leftEditor = leftEditor,
-                    rightEditor = rightEditor,
+                    rightEditor = leftEditor,
                 )
             }
             .toSet()
+    }
+
+    private fun addedLineRange(
+        oldStart: Int,
+        oldEnd: Int,
+        newStart: Int,
+        newEnd: Int,
+    ): IntRange? {
+        return if (oldStart == oldEnd && newStart != newEnd) {
+            newStart until newEnd
+        } else {
+            null
+        }
     }
 
     private fun buildUnifiedAnchors(
